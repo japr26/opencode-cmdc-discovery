@@ -1,0 +1,48 @@
+{
+  "name": "opencode-cmdc-discovery",
+  "version": "0.1.0",
+  "description": "OpenCode plugin that discovers CommandCode models live and routes each model to OpenAI Responses, Chat Completions, or Anthropic Messages.",
+  "type": "module",
+  "license": "MIT",
+  "author": "japr26",
+  "homepage": "https://github.com/japr26/opencode-cmdc-discovery#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/japr26/opencode-cmdc-discovery.git"
+  },
+  "bugs": {
+    "url": "https://github.com/japr26/opencode-cmdc-discovery/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "commandcode",
+    "cmdc",
+    "responses",
+    "chat-completions"
+  ],
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "tsx --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@opencode/plugin": "^2.6.6"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  }
+}
