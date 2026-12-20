@@ -13,7 +13,8 @@ It removes the need to maintain a manual `models` list in `opencode.json` and sp
   2. `/chat/completions` → `@opencode/ai/providers/openai-compatible`
   3. `/messages` → `@opencode/ai/providers/anthropic-compatible`
 - Preserves OpenCode catalog metadata (limits, costs, capabilities, variants) for models already known to models.dev.
-- Uses conservative defaults for brand new models: `context_length` from CommandCode and OpenCode's standard output limit.
+- Infers reasoning-effort variants for new models using cross-provider models.dev metadata first and versioned family rules second.
+- Uses conservative defaults for brand new models: `context_length` from CommandCode and OpenCode's standard output limit; models without reliable effort evidence get no variants.
 - Keeps the last valid inventory, or the catalog baseline, if a refresh fails.
 - Sends OpenCode's session header as usual; CommandCode accepts `x-session-id` from OpenCode.
 
@@ -68,7 +69,9 @@ OpenCode reloads configuration and plugins automatically; `/reload` forces a ful
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `refreshMinutes` | number or `false` | `60` | Minutes between refreshes. `0` or `false` disables periodic refresh; discovery still runs once at startup and on `/reload`. |
+| `refreshMinutes` | number or `false` | `60` | Minutes between CommandCode catalog refreshes. `0` or `false` disables periodic refresh; discovery still runs once at startup and on `/reload`. |
+| `inferReasoning` | boolean | `true` | Enables effort inference for new models missing from the OpenCode catalog. When `false`, models without catalog metadata get no effort variants. |
+| `modelsDevRefreshHours` | number or `false` | `6` | Hours between refreshes of the cross-provider `models.dev/api.json` reasoning cache. `0` or `false` loads it once at startup; family rules remain available if it cannot be loaded. |
 
 ## Protocol mapping
 
@@ -84,6 +87,28 @@ Models that support both Responses and Chat Completions are routed to Responses.
 
 A snapshot from 2026-12-20 contained 115 live models: 83 Responses, 20 Chat Completions, and 12 Messages-only. Counts change as CommandCode updates its catalog.
 
+## Effort inference
+
+For models already present in the OpenCode catalog, the plugin preserves the catalog's `variants` unchanged. For **new** models missing from the catalog, the plugin determines reasoning-effort levels in layers:
+
+1. **Cross-provider models.dev lookup** — downloads `https://models.dev/api.json` at startup and refreshes it every 6 hours by default. It matches the model ID or `canonical_model_id` across providers and prefers the canonical model owner or a trusted upstream provider (`openai`, `anthropic`, `google`, `deepseek`, `alibaba`, etc.) over generic gateways. Untrusted gateway entries are ignored.
+2. **Versioned family rules** — if no trusted models.dev entry has effort options, a small table in `src/reasoning.ts` supplies conservative ladders for established families:
+   - `gpt-6*` → `low, medium, high, xhigh, max`
+   - `glm-5*` → `low, high, max`
+   - `deepseek-v4*` → `low, high, max`
+   - `claude-*-5*` (Messages) → `low, medium, high, xhigh, max`
+   - `gemini-3.5+/4/helium/carbon/neon/argon` → `low, medium, high`
+   - `kimi-k3*` → `low, high, max`
+   - `muse-*` → `low, medium, high, xhigh, max`
+3. **Conservative fallback** — models with no trusted models.dev entry and no matching family rule receive no effort variants, so unsupported parameters are not offered.
+
+Variant settings are protocol-specific:
+
+- OpenAI-compatible Chat Completions and Responses → `{ "reasoningEffort": "<level>" }`
+- Anthropic-compatible Messages → `{ "thinking": { "type": "adaptive", "display": "summarized" }, "effort": "<level>" }`
+
+Each inferred assignment is logged with its source, e.g. `gpt-6.3-astra [low/medium/high/xhigh/max] (models.dev:openai)`, making it easy to audit. Set `inferReasoning: false` to disable all inference.
+
 ## Development
 
 ```sh
@@ -92,7 +117,7 @@ npm run typecheck
 npm test
 ```
 
-The repository includes tests for payload parsing, protocol priority, package selection, baseline metadata preservation, and skipped models.
+The repository includes tests for payload parsing, protocol priority, package selection, baseline metadata preservation, skipped models, and reasoning-effort inference (models.dev parsing, trusted-provider selection, family rules, protocol-specific variants, and catalog preservation).
 
 ## License
 

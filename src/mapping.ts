@@ -1,4 +1,5 @@
 import { Model, Provider } from "@opencode/plugin";
+import { buildEffortVariants, inferEffort, type ReasoningIndex } from "./reasoning.ts";
 
 type MutableModel = { -readonly [K in keyof Model.Info]: Model.Info[K] };
 
@@ -31,10 +32,22 @@ export interface InventoryCounts {
   skipped: number;
 }
 
+export interface ReasoningAssignment {
+  modelId: string;
+  source: string;
+  levels: string[];
+}
+
+export interface BuildOptions {
+  inferReasoning?: boolean;
+  reasoningIndex?: ReasoningIndex;
+}
+
 export interface InventoryResult {
   models: Model.Info[];
   counts: InventoryCounts;
   skipped: string[];
+  reasoning: ReasoningAssignment[];
 }
 
 /** Choose exactly one OpenCode runtime package per model from CommandCode's supported endpoints. */
@@ -97,10 +110,13 @@ export function buildInventory(
   providerID: Provider.ID,
   live: readonly LiveModel[],
   baseline: ReadonlyMap<string, Model.Info>,
+  options: BuildOptions = {},
 ): InventoryResult {
   const models: Model.Info[] = [];
   const counts: InventoryCounts = { responses: 0, chat: 0, messages: 0, skipped: 0 };
   const skipped: string[] = [];
+  const reasoning: ReasoningAssignment[] = [];
+  const inferReasoning = options.inferReasoning ?? true;
 
   for (const item of live) {
     const protocol = protocolFor(item.supported_endpoints);
@@ -131,9 +147,17 @@ export function buildInventory(
       };
     }
 
+    if (!existing && inferReasoning) {
+      const effort = inferEffort(item.id, options.reasoningIndex);
+      if (effort) {
+        model.variants = buildEffortVariants(protocol, effort.levels);
+        reasoning.push({ modelId: item.id, source: effort.source, levels: effort.levels });
+      }
+    }
+
     models.push(model);
     counts[protocol]++;
   }
 
-  return { models, counts, skipped };
+  return { models, counts, skipped, reasoning };
 }

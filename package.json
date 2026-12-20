@@ -1,6 +1,6 @@
 {
   "name": "opencode-cmdc-discovery",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "OpenCode plugin that discovers CommandCode models live and routes each model to OpenAI Responses, Chat Completions, or Anthropic Messages.",
   "type": "module",
   "license": "MIT",
