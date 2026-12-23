@@ -13,6 +13,7 @@ It removes the need to maintain a manual `models` list in `opencode.json` and sp
   2. `/chat/completions` → `@opencode/ai/providers/openai-compatible`
   3. `/messages` → `@opencode/ai/providers/anthropic-compatible`
 - Preserves OpenCode catalog metadata (limits, costs, capabilities, variants) for models already known to models.dev.
+- Enriches model capabilities (input/output modalities, tools) from trusted upstream providers in models.dev, correcting stale gateway entries (for example `deepseek/deepseek-v4-flash`, whose CommandCode catalog entry omitted `image` input).
 - Infers reasoning-effort variants for new models using cross-provider models.dev metadata first and versioned family rules second.
 - Uses conservative defaults for brand new models: `context_length` from CommandCode and OpenCode's standard output limit; models without reliable effort evidence get no variants.
 - Keeps the last valid inventory, or the catalog baseline, if a refresh fails.
@@ -71,6 +72,7 @@ OpenCode reloads configuration and plugins automatically; `/reload` forces a ful
 | --- | --- | --- | --- |
 | `refreshMinutes` | number or `false` | `60` | Minutes between CommandCode catalog refreshes. `0` or `false` disables periodic refresh; discovery still runs once at startup and on `/reload`. |
 | `inferReasoning` | boolean | `true` | Enables effort inference for new models missing from the OpenCode catalog. When `false`, models without catalog metadata get no effort variants. |
+| `inferCapabilities` | boolean | `true` | Merges input/output modalities and tool support from trusted upstream providers in `models.dev` into every model, correcting stale catalog entries. When `false`, catalog capabilities are preserved unchanged. |
 | `modelsDevRefreshHours` | number or `false` | `6` | Hours between refreshes of the cross-provider `models.dev/api.json` reasoning cache. `0` or `false` loads it once at startup; family rules remain available if it cannot be loaded. |
 
 ## Protocol mapping
@@ -117,7 +119,7 @@ npm run typecheck
 npm test
 ```
 
-The repository includes tests for payload parsing, protocol priority, package selection, baseline metadata preservation, skipped models, and reasoning-effort inference (models.dev parsing, trusted-provider selection, family rules, protocol-specific variants, and catalog preservation).
+The repository includes tests for payload parsing, protocol priority, package selection, baseline metadata preservation, skipped models, reasoning-effort inference (models.dev parsing, trusted-provider selection, family rules, protocol-specific variants, and catalog preservation), and capability enrichment.
 
 ## License
 

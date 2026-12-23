@@ -8,6 +8,7 @@ import {
   type LiveModel,
 } from "./mapping.ts";
 import { MODELS_DEV_URL, buildReasoningIndex, type ReasoningIndex } from "./reasoning.ts";
+import { buildCapabilityIndex, type CapabilityIndex } from "./capabilities.ts";
 
 const PLUGIN_ID = "commandcode.live-models";
 const PROVIDER_ID = Provider.ID.make("commandcode");
@@ -71,6 +72,7 @@ export default Plugin.define({
   async setup(ctx) {
     const refreshMinutes = readRefreshMinutes(ctx.options);
     const inferReasoning = readBoolean(ctx.options?.inferReasoning, true);
+    const inferCapabilities = readBoolean(ctx.options?.inferCapabilities, true);
     const modelsDevRefreshHours = readModelsDevRefreshHours(ctx.options);
     const modelsDevRefreshMs =
       modelsDevRefreshHours === 0 ? Number.POSITIVE_INFINITY : modelsDevRefreshHours * 60 * 60 * 1000;
@@ -97,14 +99,15 @@ export default Plugin.define({
     let activeAbort: AbortController | undefined;
 
     let modelsDevIndex: ReasoningIndex | undefined;
+    let capabilityIndex: CapabilityIndex | undefined;
     let modelsDevFetchedAt = 0;
     let modelsDevRefreshing = false;
     let modelsDevAbort: AbortController | undefined;
 
     const ensureModelsDevIndex = async (): Promise<void> => {
-      if (!inferReasoning) return;
+      if (!inferReasoning && !inferCapabilities) return;
       const now = Date.now();
-      if (modelsDevIndex && now - modelsDevFetchedAt < modelsDevRefreshMs) return;
+      if ((!inferReasoning || modelsDevIndex) && (!inferCapabilities || capabilityIndex) && now - modelsDevFetchedAt < modelsDevRefreshMs) return;
       if (modelsDevRefreshing) return;
 
       modelsDevRefreshing = true;
@@ -113,14 +116,17 @@ export default Plugin.define({
       const timeout = setTimeout(() => controller.abort(), MODELS_DEV_TIMEOUT_MS);
       try {
         const payload = await fetchModelsDev(controller.signal);
-        modelsDevIndex = buildReasoningIndex(payload);
+        if (inferReasoning) modelsDevIndex = buildReasoningIndex(payload);
+        if (inferCapabilities) capabilityIndex = buildCapabilityIndex(payload);
         modelsDevFetchedAt = Date.now();
-        console.log(`[${PLUGIN_ID}] models.dev reasoning index ready (${modelsDevIndex.size} lookup keys)`);
+        console.log(
+          `[${PLUGIN_ID}] models.dev indexes ready (reasoning=${modelsDevIndex?.size ?? 0}, capabilities=${capabilityIndex?.size ?? 0} lookup keys)`,
+        );
       } catch (error) {
         if (!disposed) {
-          const fallback = modelsDevIndex ? "keeping previous index" : "using family rules only";
+          const fallback = modelsDevIndex || capabilityIndex ? "keeping previous index" : "using family rules only";
           console.warn(
-            `[${PLUGIN_ID}] models.dev reasoning lookup unavailable (${fallback}): ${error instanceof Error ? error.message : String(error)}`,
+            `[${PLUGIN_ID}] models.dev lookup unavailable (${fallback}): ${error instanceof Error ? error.message : String(error)}`,
           );
         }
       } finally {
@@ -141,6 +147,8 @@ export default Plugin.define({
         const inventory = buildInventory(PROVIDER_ID, live, baseline, {
           inferReasoning,
           reasoningIndex: modelsDevIndex,
+          inferCapabilities,
+          capabilityIndex,
         });
         if (inventory.models.length === 0) {
           throw new Error("CommandCode returned no models with a supported endpoint");
@@ -155,6 +163,12 @@ export default Plugin.define({
             .map((item) => `${item.modelId} [${item.levels.join("/")}] (${item.source})`)
             .join("; ");
           console.log(`[${PLUGIN_ID}] inferred effort for ${inventory.reasoning.length} new model(s): ${details}`);
+        }
+        if (inventory.capabilities.length > 0) {
+          const details = inventory.capabilities
+            .map((item) => `${item.modelId} [${item.inputs.join("/")}] (${item.source})`)
+            .join("; ");
+          console.log(`[${PLUGIN_ID}] enriched capabilities for ${inventory.capabilities.length} model(s): ${details}`);
         }
         if (inventory.skipped.length > 0) {
           console.warn(`[${PLUGIN_ID}] skipped models without a supported endpoint: ${inventory.skipped.join(", ")}`);
@@ -217,14 +231,16 @@ export default Plugin.define({
     } else {
       console.log(`[${PLUGIN_ID}] periodic refresh disabled`);
     }
-    if (inferReasoning) {
+    if (inferReasoning || inferCapabilities) {
       console.log(
-        `[${PLUGIN_ID}] effort inference enabled (models.dev refresh: ${
+        `[${PLUGIN_ID}] models.dev enrichment enabled (reasoning=${
+          inferReasoning ? "on" : "off"
+        }, capabilities=${inferCapabilities ? "on" : "off"}, refresh: ${
           modelsDevRefreshHours === 0 ? "startup only" : `every ${modelsDevRefreshHours} hour(s)`
         })`,
       );
     } else {
-      console.log(`[${PLUGIN_ID}] effort inference disabled`);
+      console.log(`[${PLUGIN_ID}] models.dev enrichment disabled`);
     }
 
     return async () => {

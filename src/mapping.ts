@@ -1,5 +1,6 @@
 import { Model, Provider } from "@opencode/plugin";
 import { buildEffortVariants, inferEffort, type ReasoningIndex } from "./reasoning.ts";
+import { lookupCapabilities, type CapabilityIndex } from "./capabilities.ts";
 
 type MutableModel = { -readonly [K in keyof Model.Info]: Model.Info[K] };
 
@@ -38,9 +39,17 @@ export interface ReasoningAssignment {
   levels: string[];
 }
 
+export interface CapabilityAssignment {
+  modelId: string;
+  source: string;
+  inputs: string[];
+}
+
 export interface BuildOptions {
   inferReasoning?: boolean;
   reasoningIndex?: ReasoningIndex;
+  inferCapabilities?: boolean;
+  capabilityIndex?: CapabilityIndex;
 }
 
 export interface InventoryResult {
@@ -48,6 +57,7 @@ export interface InventoryResult {
   counts: InventoryCounts;
   skipped: string[];
   reasoning: ReasoningAssignment[];
+  capabilities: CapabilityAssignment[];
 }
 
 /** Choose exactly one OpenCode runtime package per model from CommandCode's supported endpoints. */
@@ -116,7 +126,9 @@ export function buildInventory(
   const counts: InventoryCounts = { responses: 0, chat: 0, messages: 0, skipped: 0 };
   const skipped: string[] = [];
   const reasoning: ReasoningAssignment[] = [];
+  const capabilities: CapabilityAssignment[] = [];
   const inferReasoning = options.inferReasoning ?? true;
+  const inferCapabilities = options.inferCapabilities ?? true;
 
   for (const item of live) {
     const protocol = protocolFor(item.supported_endpoints);
@@ -147,6 +159,24 @@ export function buildInventory(
       };
     }
 
+    if (inferCapabilities) {
+      const inferred = lookupCapabilities(options.capabilityIndex, item.id);
+      if (inferred) {
+        const target = model.capabilities as { input: string[]; output: string[]; tools: boolean };
+        const before = [...target.input];
+        for (const modality of inferred.inputs) {
+          if (!target.input.includes(modality)) target.input.push(modality);
+        }
+        for (const modality of inferred.outputs) {
+          if (!target.output.includes(modality)) target.output.push(modality);
+        }
+        if (inferred.tools === true) target.tools = true;
+        if (target.input.length !== before.length) {
+          capabilities.push({ modelId: item.id, source: inferred.source, inputs: [...target.input] });
+        }
+      }
+    }
+
     if (!existing && inferReasoning) {
       const effort = inferEffort(item.id, options.reasoningIndex);
       if (effort) {
@@ -159,5 +189,5 @@ export function buildInventory(
     counts[protocol]++;
   }
 
-  return { models, counts, skipped, reasoning };
+  return { models, counts, skipped, reasoning, capabilities };
 }

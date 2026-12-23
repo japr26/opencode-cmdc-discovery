@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project uses [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-23
+
+### Added
+
+- Capability enrichment for every live model: input/output modalities and tool support are merged from trusted upstream providers in `https://models.dev/api.json` (canonical owners preferred, `commandcode` and generic gateways ignored), correcting stale catalog entries such as `deepseek/deepseek-v4-flash` missing `image` input.
+- `inferCapabilities` plugin option (default `true`) to disable capability enrichment.
+- Logging of every capability enrichment with its source (e.g. `deepseek/deepseek-v4-flash [text/image] (models.dev:deepseek)`).
+- Unit tests for models.dev capability parsing, trusted-provider selection, and inventory integration.
+
+### Changed
+
+- `buildInventory` accepts `inferCapabilities` and `capabilityIndex` options and returns a `capabilities` summary.
+- The shared models.dev cache now feeds both reasoning-effort and capability enrichment.
+
 ## [0.2.0] - 2026-12-20
 
 ### Added
